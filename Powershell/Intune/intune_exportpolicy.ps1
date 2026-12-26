@@ -39,7 +39,10 @@
 
 .NOTES
     Requires IntuneBackupAndRestore 4.0 or later. -IncludeWord needs PowerShell 7 and the
-    M365Documentation, MSAL.PS and PSWriteOffice modules. Connect first:
+    M365Documentation, MSAL.PS and PSWriteOffice 1.0.2 modules. M365Documentation 3.7.0 can't
+    write the document with PSWriteOffice 3.6 or 4.0. To install the right version beside them:
+    Install-PSResource PSWriteOffice -Version 1.0.2
+    Connect first:
     Connect-MgGraph -Scopes Policy.Read.All, DeviceManagementApps.ReadWrite.All, DeviceManagementConfiguration.ReadWrite.All, DeviceManagementServiceConfig.ReadWrite.All, DeviceManagementManagedDevices.ReadWrite.All, DeviceManagementScripts.ReadWrite.All
     IntuneBackupAndRestore insists on the ReadWrite permissions even for a backup, and signs
     you in again if one is missing.
@@ -61,7 +64,14 @@ if (-not (Get-MgContext)) {
     throw 'Not connected to Microsoft Graph. The command to connect is in the notes: Get-Help .\intune_exportpolicy.ps1 -Full'
 }
 # Loaded first, so a missing module shows up before the backup starts.
-if ($IncludeWord) { Import-Module -Name M365Documentation -ErrorAction Stop }
+if ($IncludeWord) {
+    if (Get-Module -Name PSWriteOffice | Where-Object Version -NE '1.0.2') {
+        throw 'Another version of PSWriteOffice is loaded. Open a new PowerShell window and try again.'
+    }
+    # Without this, M365Documentation picks the newest version, which it can't work with.
+    Import-Module -Name PSWriteOffice -RequiredVersion 1.0.2 -ErrorAction Stop
+    Import-Module -Name M365Documentation -ErrorAction Stop
+}
 
 $folder = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
 if ((Test-Path -LiteralPath $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) {
@@ -100,10 +110,16 @@ $null = Start-IntuneBackup -Path $intuneFolder
 
 if ($IncludeWord) {
     $document = Join-Path -Path $folder -ChildPath 'IntuneAndConditionalAccess.docx'
-    $null = Connect-M365Doc
+    $null = Connect-M365Doc -ErrorAction Stop
     $sections = @((Get-M365DocValidSection -Components Intune).SectionName) + 'AADConditionalAccess'
-    $null = Get-M365Doc -Components Intune, AzureAD -IncludeSections $sections |
-        Write-M365DocWord -FullDocumentationPath $document
+    $content = Get-M365Doc -Components Intune, AzureAD -IncludeSections $sections
+    try {
+        $null = $content | Write-M365DocWord -FullDocumentationPath $document -ErrorAction Stop
+    } catch {
+        # The module copies its template first, so a failure leaves a document that looks finished.
+        Remove-Item -LiteralPath $document -ErrorAction SilentlyContinue
+        throw "The JSON files are saved, but the Word document failed: $($_.Exception.Message)"
+    }
     if (-not (Test-Path -LiteralPath $document)) { throw "The Word document wasn't created: $document" }
     [pscustomobject]@{ Part = 'Word document'; Path = $document; Files = 1 }
 }
