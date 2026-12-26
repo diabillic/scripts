@@ -1,0 +1,1 @@
+msiexec /i "SentinelInstaller.msi" /q SITE_TOKEN="YourSiteToken"

@@ -1,0 +1,4 @@
+# Script output that can hold customer data or passwords
+*.csv
+*.xlsx
+*.log

@@ -1,0 +1,9 @@
+$Scancode = [byte[]] (
+0x00, 0x00, 0x00, 0x00, # Padding
+0x00, 0x00, 0x00, 0x00, # Padding
+0x03, 0x00, 0x00, 0x00, # signaling data for 2 mappings byte sets + 1 termination bytes set will follow
+0x00, 0x00, 0x37, 0xe0, # map PrtScrn to NULL
+0x00, 0x00, 0x54, 0x00, # map Alt+PrtScrn to NULL
+0x00, 0x00, 0x00, 0x00  # Termination bytes
+)
+New-ItemProperty -path "HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layout" -name "Scancode Map" -value $Scancode -Force

@@ -1,0 +1,1 @@
+iex (new-object Net.WebClient).DownloadString('https://bit.ly/LTPoSh'); Uninstall-LTService -Server 'https://example.hostedrmm.com' -Force
