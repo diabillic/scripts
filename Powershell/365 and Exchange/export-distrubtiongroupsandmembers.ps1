@@ -1,22 +1,62 @@
-# Connect to Office 365
-Connect-MsolService
+<#
+.SYNOPSIS
+    List distribution groups and their members.
 
-# Get all distribution groups
-$groups = Get-MsolGroup -All | Where-Object {$_.GroupType -eq "Distribution"}
+.DESCRIPTION
+    Returns one object per distribution group, with the member addresses joined by
+    semicolons. Mail-enabled security groups are left out. Changes nothing. Connect first
+    with Connect-ExchangeOnline.
 
-# Create an empty array to store the group data
-$groupData = @()
+    import-distrogroupsandmembers.ps1 reads the same columns.
 
-# Loop through the distribution groups and get their members
-foreach ($group in $groups) {
-    $members = Get-MsolGroupMember -GroupObjectId $group.ObjectId | Select-Object DisplayName,EmailAddress
-    $membersEmails = $members.EmailAddress -join ";"
-    $groupData += [PSCustomObject]@{
-        GroupName = $group.DisplayName
-        GroupEmail = $group.EmailAddress
-        Members = $membersEmails
+.INPUTS
+    None.
+
+.OUTPUTS
+    System.Management.Automation.PSCustomObject
+
+.EXAMPLE
+    .\export-distrubtiongroupsandmembers.ps1
+
+    Lists the groups on screen.
+
+.EXAMPLE
+    .\export-distrubtiongroupsandmembers.ps1 | Export-Csv -Path .\groups.csv -NoTypeInformation -Encoding utf8
+
+    Saves a file that import-distrogroupsandmembers.ps1 can read.
+
+.EXAMPLE
+    .\export-distrubtiongroupsandmembers.ps1 | Where-Object { -not $_.Members }
+
+    Finds empty groups.
+
+.NOTES
+    Requires the ExchangeOnlineManagement module and the View-Only Recipients role.
+    Members without an email address aren't listed.
+#>
+[CmdletBinding()]
+[OutputType([pscustomobject])]
+param()
+
+Set-StrictMode -Version 3.0
+
+$groupParams = @{
+    ResultSize           = 'Unlimited'
+    RecipientTypeDetails = 'MailUniversalDistributionGroup'
+    ErrorAction          = 'Stop'
+}
+foreach ($group in Get-DistributionGroup @groupParams) {
+    $address = "$($group.PrimarySmtpAddress)"
+    try {
+        $members = @(Get-DistributionGroupMember -Identity $address -ResultSize Unlimited -ErrorAction Stop)
+    } catch {
+        $PSCmdlet.WriteError($_)
+        continue
+    }
+
+    [pscustomobject]@{
+        GroupName  = $group.DisplayName
+        GroupEmail = $address
+        Members    = @($members | ForEach-Object { "$($_.PrimarySmtpAddress)" } | Where-Object { $_ }) -join ';'
     }
 }
-
-# Export the group data to a CSV file
-$groupData | Export-Csv -Path "C:\path\to\output.csv" -NoTypeInformation
